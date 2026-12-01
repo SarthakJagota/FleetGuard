@@ -336,8 +336,16 @@ elif page == "Work orders":
                        "due_within_cycles", "title"]], hide_index=True, width="stretch",
                  column_config={"rul_pred": st.column_config.NumberColumn("RUL", format="%.0f"), "due_within_cycles": "Due (cycles)"})
 
-    if len(view):
-        wo_id = st.selectbox("Open a work order", view["wo_id"].tolist())
+    # Keep the order the engineer just closed/rejected on screen, even though the
+    # status filter now hides it; otherwise the selector silently jumps to the next order.
+    ids = view["wo_id"].tolist()
+    last = st.session_state.get("wo_last_action")
+    if last and last not in ids and store.get(last):
+        ids.insert(0, last)
+    if "wo_toast" in st.session_state:
+        st.toast(st.session_state.pop("wo_toast"))
+    if ids:
+        wo_id = st.selectbox("Open a work order", ids, index=ids.index(last) if last in ids else 0)
         wo = store.get(wo_id)
         left, right = st.columns([2, 1])
         with left:
@@ -350,6 +358,8 @@ elif page == "Work orders":
                 if st.button(label, key=status, width="stretch"):
                     store.set_status(wo_id, status, note, by="dashboard")
                     store.save()
+                    st.session_state["wo_last_action"] = wo_id
+                    st.session_state["wo_toast"] = f"{wo_id} marked {status}"
                     st.rerun()
             st.markdown("#### History")
             st.dataframe(pd.DataFrame(wo["history"]), hide_index=True, width="stretch")
